@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { img } from '../../data/images'
 import useAdmin from '../../hooks/useAdmin'
-import { createAd, loadBusinessChoices, updateAd } from '../../lib/data/business'
+import { AD_DESIGNS, AD_FORMAT, createAd, loadBusinessChoices, updateAd } from '../../lib/data/business'
 import { loadCities } from '../../lib/data/cities'
 import useLoad from '../../lib/useLoad'
 import Dialog, { DialogButtons } from './Dialog'
@@ -9,7 +9,7 @@ import Dialog, { DialogButtons } from './Dialog'
 const field = { height: 36, border: '1px solid #E4E0DA', borderRadius: 8, padding: '0 10px' }
 const label = { display: 'flex', flexDirection: 'column', gap: 5 }
 
-// Creates an ad, or edits the headline, cities and photo of one when `modal.id` is set.
+// Creates an ad, or edits one when `modal.id` is set: business, design, copy, the design's extra field, cities and photos.
 export default function CreateAdModal() {
   const { state } = useAdmin()
   // Mounted only while open, so every new form starts without the last photo.
@@ -21,14 +21,17 @@ function Form({ m }) {
   const { data: vendors } = useLoad(loadBusinessChoices, [!!m])
   const { data: cities } = useLoad(loadCities, [!!m])
   const [busy, setBusy] = useState(false)
-  const [file, setFile] = useState(null)
+  const [files, setFiles] = useState([])
   const picker = useRef(null)
-  const preview = useMemo(() => (file ? URL.createObjectURL(file) : ''), [file])
+  const format = m.format || 'edit'
+  const design = AD_DESIGNS[format]
+  const file = files[0]
+  const preview = useMemo(() => (file && !design.video ? URL.createObjectURL(file) : ''), [file, design.video])
   useEffect(() => () => preview && URL.revokeObjectURL(preview), [preview])
   const names = (vendors || []).map((v) => v.name)
   const biz = m.biz || names[0] || ''
   const vendorPhoto = ((vendors || []).find((v) => v.name === biz) || {}).image
-  const current = preview || (m.photos && m.photos[0] ? img(m.photos[0], 120, 150) : vendorPhoto || '')
+  const current = design.video ? '' : preview || (m.photos && m.photos[0] ? img(m.photos[0], 120, 150) : vendorPhoto || '')
   const update = (patch) => setState((s) => ({ modal: { ...s.modal, ...patch } }))
   const close = () => setState({ modal: null })
   const toggleCity = (c) => update({ cities: m.cities.includes(c) ? m.cities.filter((x) => x !== c) : [...m.cities, c] })
@@ -38,10 +41,11 @@ function Form({ m }) {
     const vendor = (vendors || []).find((v) => v.name === biz)
     if (!vendor) return toast('Pick a business first')
     if (!m.head.trim()) return toast('Add a headline first')
+    if (design.extra && !(m.extra || '').trim()) return toast('Fill in: ' + design.extra.toLowerCase())
+    if (design.video && !files.length && !(m.photos || []).length) return toast('Choose a video for the film ad')
     setBusy(true)
-    const { error } = m.id
-      ? await updateAd(m.id, { vendor, head: m.head, cities: m.cities, file, photos: m.photos })
-      : await createAd({ vendor, head: m.head, cities: m.cities, file })
+    const f = { vendor, format, head: m.head, support: m.support || '', cta: m.cta || 'Get a quote', extra: design.extra ? m.extra || '' : '', cities: m.cities, files }
+    const { error } = m.id ? await updateAd(m.id, { ...f, photos: m.photos || [] }) : await createAd(f)
     setBusy(false)
     if (error) return toast('Could not save: ' + error.message)
     close()
@@ -61,9 +65,32 @@ function Form({ m }) {
         </select>
       </label>
       <label style={{ ...label, marginTop: 12 }}>
+        <span style={{ fontSize: 13, fontWeight: 500 }}>Design</span>
+        <select value={format} onChange={(e) => { setFiles([]); update({ format: e.target.value }) }} style={{ ...field, background: '#fff' }}>
+          {Object.keys(AD_DESIGNS).map((k) => <option key={k} value={k}>{AD_FORMAT[k]}</option>)}
+        </select>
+        <span style={{ fontSize: 12.5, color: '#8A8590' }}>{design.hint}</span>
+      </label>
+      <label style={{ ...label, marginTop: 12 }}>
         <span style={{ fontSize: 13, fontWeight: 500 }}>Headline</span>
         <input value={m.head} onChange={(e) => update({ head: e.target.value })} style={field} />
       </label>
+      <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
+        <label style={{ ...label, flex: 2 }}>
+          <span style={{ fontSize: 13, fontWeight: 500 }}>Supporting line</span>
+          <input value={m.support || ''} onChange={(e) => update({ support: e.target.value })} placeholder="Full stage build, from 180,000 PKR" style={field} />
+        </label>
+        <label style={{ ...label, flex: 1 }}>
+          <span style={{ fontSize: 13, fontWeight: 500 }}>Button</span>
+          <input value={m.cta ?? 'Get a quote'} onChange={(e) => update({ cta: e.target.value })} style={field} />
+        </label>
+      </div>
+      {design.extra && (
+        <label style={{ ...label, marginTop: 12 }}>
+          <span style={{ fontSize: 13, fontWeight: 500 }}>{design.extra}</span>
+          <input value={m.extra || ''} onChange={(e) => update({ extra: e.target.value })} placeholder={design.example} style={field} />
+        </label>
+      )}
       <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginTop: 12 }}>
         <div onClick={() => picker.current && picker.current.click()} style={{ width: 58, height: 72, borderRadius: 9, overflow: 'hidden', flexShrink: 0, cursor: 'pointer', background: '#F6F3EE', border: '1px dashed #D8CFBF', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           {current ? (
@@ -72,10 +99,19 @@ function Form({ m }) {
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8A8590" strokeWidth="2"><path d="M12 5v14M5 12h14" /></svg>
           )}
         </div>
-        <input ref={picker} type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => setFile(e.target.files[0] || null)} />
+        <input
+          ref={picker}
+          type="file"
+          accept={design.video ? 'video/*' : 'image/*'}
+          multiple={design.photos > 1}
+          style={{ display: 'none' }}
+          onChange={(e) => setFiles(Array.from(e.target.files || []).slice(0, design.photos))}
+        />
         <div style={{ flex: 1 }}>
-          <div style={{ fontSize: 13, fontWeight: 500 }}>Ad photo</div>
-          <div style={{ fontSize: 12.5, color: '#8A8590', marginTop: 2 }}>{current ? 'Click to change.' : 'Click to choose. Without one the ad shows up blank in the app.'}</div>
+          <div style={{ fontSize: 13, fontWeight: 500 }}>{design.video ? 'Ad video' : design.photos > 1 ? 'Ad photos (up to ' + design.photos + ')' : 'Ad photo'}</div>
+          <div style={{ fontSize: 12.5, color: '#8A8590', marginTop: 2 }}>
+            {files.length ? files.length + (files.length === 1 ? ' file chosen. ' : ' files chosen. ') + 'Click to change.' : current ? 'Click to change.' : 'Click to choose. Without one the ad shows up blank in the app.'}
+          </div>
         </div>
       </div>
       <div style={{ fontSize: 13, fontWeight: 500, marginTop: 12 }}>Cities</div>

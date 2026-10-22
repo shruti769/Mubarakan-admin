@@ -1,41 +1,44 @@
 import { useParams } from 'react-router-dom'
 import { BlockCard, KvBlock } from '../../components/detail/Blocks'
 import DetailView from '../../components/detail/DetailView'
+import { face } from '../../data/images'
+import useActions from '../../hooks/useActions'
 import useAdmin from '../../hooks/useAdmin'
-
-// Bills and payments are not in the backend yet, so there is no payment to open.
-const PAYMENTS = []
+import useNavigation from '../../hooks/useNavigation'
+import { loadPayment } from '../../lib/data/business'
+import useLoad from '../../lib/useLoad'
 
 export default function PaymentDetail() {
   const { id } = useParams()
-  const p = PAYMENTS.find((x) => x.id === id)
-  if (!p) return null
-  return <Payment p={p} />
+  const { data, reload } = useLoad(() => loadPayment(id), [id])
+  if (!data) return null
+  return <Payment p={data} after={reload} />
 }
 
-function Payment({ p }) {
+function Payment({ p, after }) {
   const { toast } = useAdmin()
-  const notConnected = () => toast('Payments are not connected yet')
+  const { open } = useNavigation()
+  const { markPaid } = useActions()
 
   return (
     <DetailView
-      img={p.img}
+      img={face(p.img, 160)}
       title={p.biz}
       code={p.ref}
       sub={p.item}
       status={p.st}
-      stats={[['Amount', p.amt], ['Sent', p.date], ['Due', '—'], ['Paid by', '—']]}
+      stats={[['Amount', p.amt], ['Date', p.date], ['Paid by', p.method], ['Invoice', p.ref]]}
       actions={[
-        { label: 'Download the bill', run: notConnected },
-        { label: 'Send reminder', run: notConnected, primary: 1 },
+        { label: 'Open the business', run: () => open('business', p.vendorId) },
+        ...(p.status === 'pending' ? [{ label: 'Mark as paid', run: () => markPaid(p, after), primary: 1 }] : []),
       ]}
-      more={[{ label: 'Refund', run: notConnected, danger: 1 }]}
+      more={[{ label: 'Refund', run: () => toast('Refunds are not connected yet'), danger: 1 }]}
       tabs={['Details']}
       tab="Details"
       onTab={() => {}}
     >
-      <BlockCard title="Bill">
-        <KvBlock pairs={[['Bill number', p.ref, 1], ['Business', p.biz], ['For', p.item], ['Amount', p.amt], ['Date', p.date], ['Status', p.st[0]]]} />
+      <BlockCard title={p.amount < 0 ? 'Ad spend' : 'Wallet top-up'}>
+        <KvBlock pairs={[['Invoice', p.ref, 1], ['Business', p.biz], ['For', p.item], ['Amount', p.amt], ['Date', p.date], ['Status', p.st[0]]]} />
       </BlockCard>
     </DetailView>
   )

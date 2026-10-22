@@ -1,4 +1,4 @@
-import { setAdActive, setBusinessActive } from '../lib/data/business'
+import { markTopUpPaid, reviewBusiness, reviewCampaign, setAdActive, setBusinessActive } from '../lib/data/business'
 import { supabase } from '../lib/supabase'
 import { updateProfile, userEmail } from '../lib/data/users'
 import { deleteWedding, updateWedding } from '../lib/data/weddings'
@@ -66,10 +66,21 @@ export default function useActions() {
 
   const businessAction = (a, b, after) => {
     const run = {
-      // Applications, verification of businesses and plans are not in the backend.
-      approve: () => toast('Business applications are not connected yet'),
-      reject: () => toast('Business applications are not connected yet'),
-      verify: () => toast('Verifying businesses is not connected yet'),
+      // Only businesses run from the app go through approval; hand added ones are shown as they are.
+      approve: () =>
+        !b.app
+          ? toast(b.name + ' was added here, so it needs no approval')
+          : ask({
+              title: 'Approve ' + b.name + '?', body: 'Their profile goes live in the vendor directory and couples can send them quote requests.', label: 'Approve',
+              then: async () => saved((await reviewBusiness(b.id, true)).error, b.name + ' is approved', after),
+            }),
+      reject: () =>
+        ask({
+          title: 'Send ' + b.name + ' back?', body: 'They see your reason in the app, fix their profile and submit it again.', label: 'Send back',
+          input: 'What needs to change, for example: the proof of address is unreadable.',
+          then: async (reason) => saved((await reviewBusiness(b.id, false, reason)).error, b.name + ' was sent back', after),
+        }),
+      verify: () => run.approve(),
       ad: () => setState({ modal: { biz: b.name, head: '', cities: b.city && b.city !== '—' ? [b.city] : [], after } }),
       suspend: () =>
         b.active
@@ -88,5 +99,23 @@ export default function useActions() {
   const endAd = (body, ad, after) =>
     ask({ title: 'End this ad?', body, label: 'End ad', then: async () => saved((await setAdActive(ad.id, false)).error, 'Ad ended', after) })
 
-  return { userAction, userSetting, weddingAction, weddingSetting, businessAction, togglePaused, endAd }
+  // Ads businesses make in the app wait here for approval.
+  const campaignAction = (a, c, after) => {
+    if (a === 'approve') {
+      return ask({ title: 'Approve this ad?', body: c.biz + '’s ad goes live now and spends from their wallet.', label: 'Approve', then: async () => saved((await reviewCampaign(c.id, true)).error, c.biz + '’s ad is live', after) })
+    }
+    ask({
+      title: 'Send this ad back?', body: c.biz + ' sees your reason in the app and can edit the ad.', label: 'Send back', input: 'What needs to change, for example: the headline makes a claim we can’t check.',
+      then: async (reason) => saved((await reviewCampaign(c.id, false, reason)).error, c.biz + '’s ad was sent back', after),
+    })
+  }
+
+  // A wallet top-up waiting for payment.
+  const markPaid = (p, after) =>
+    ask({
+      title: 'Mark ' + p.amt + ' as paid?', body: 'Only once the money from ' + p.biz + ' has arrived (' + p.method + '). It is added to their ad wallet.', label: 'Mark as paid',
+      then: async () => saved((await markTopUpPaid(p.id)).error, p.amt + ' added to ' + p.biz + '’s wallet', after),
+    })
+
+  return { userAction, userSetting, weddingAction, weddingSetting, businessAction, campaignAction, markPaid, togglePaused, endAd }
 }
