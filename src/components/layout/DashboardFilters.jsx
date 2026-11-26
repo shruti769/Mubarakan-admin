@@ -1,5 +1,6 @@
 import { RANGES } from '../../data/constants'
 import { loadCities } from '../../lib/data/cities'
+import { exportDashboard } from '../../lib/data/dashboard'
 import useLoad from '../../lib/useLoad'
 import { IC } from '../../data/icons'
 import useAdmin from '../../hooks/useAdmin'
@@ -61,7 +62,10 @@ export default function DashboardFilters() {
       </div>
       <div
         className="hv-soft"
-        onClick={() => toast('Exporting the dashboard is not connected yet')}
+        onClick={async () => {
+          const { error } = await exportDashboard({ range, custom, city })
+          toast(error ? 'Could not export: ' + (error.message || error) : 'Dashboard exported')
+        }}
         style={{ ...chip, gap: 7, border: '1px solid #E4E0DA', background: '#fff' }}
       >
         <Icon d={IC.download} size={14} stroke="#6F6A78" sw={2.2} />

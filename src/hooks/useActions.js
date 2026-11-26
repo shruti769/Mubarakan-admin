@@ -1,7 +1,8 @@
 import { markTopUpPaid, reviewBusiness, reviewCampaign, setAdActive, setBusinessActive } from '../lib/data/business'
 import { supabase } from '../lib/supabase'
+import { setSuspended } from '../lib/data/review'
 import { updateProfile, userEmail } from '../lib/data/users'
-import { deleteWedding, updateWedding } from '../lib/data/weddings'
+import { deleteWedding, downloadAlbum, remindGuests, setWeddingLocked, updateWedding } from '../lib/data/weddings'
 import useAdmin from './useAdmin'
 
 // Actions on users, weddings, businesses and ads, shared by list rows and detail pages.
@@ -24,27 +25,63 @@ export default function useActions() {
         const { error } = await updateProfile(u.id, { verified: on })
         saved(error, u.name + (on ? ' is now verified' : ' is no longer verified'), after)
       },
-      // Not in the backend: there is no suspension, ban, session revoking or admin delete.
-      signout: () => toast('Signing out of all devices is not connected yet'),
-      suspend: () => toast('Suspending users is not connected yet'),
-      unsuspend: () => toast('Suspending users is not connected yet'),
-      ban: () => toast('Banning users is not connected yet'),
-      del: () => toast('Deleting accounts from the admin is not connected yet'),
+      signout: () =>
+        ask({
+          title: 'Sign ' + u.name + ' out everywhere?', body: 'Every phone they use has to sign in again.', label: 'Sign out',
+          then: async () => saved((await supabase.rpc('admin_sign_out_user', { p_user: u.id })).error, u.name + ' is signed out of every device', after),
+        }),
+      // A suspended account cannot sign in until the suspension is lifted.
+      suspend: () =>
+        ask({
+          title: 'Suspend ' + u.name + '?', body: 'They are signed out everywhere and cannot sign in again until you lift it. Their posts stay up.', label: 'Suspend',
+          then: async () => saved((await setSuspended(u.id, true)).error, u.name + ' is suspended', after),
+        }),
+      unsuspend: async () => saved((await setSuspended(u.id, false)).error, u.name + ' can sign in again', after),
+      // At once, with no 14 day wait. Typing their username confirms it.
+      del: () =>
+        ask({
+          title: 'Delete ' + u.name + '’s account?', body: 'Their profile, posts, comments, messages and follows are deleted now. This cannot be undone.',
+          type: u.username || u.name, label: 'Delete account',
+          then: async () => {
+            const { error } = await supabase.rpc('admin_delete_user', { p_user: u.id })
+            // Their photos and files go now rather than in tonight's clean up; it runs nightly anyway.
+            if (!error) supabase.functions.invoke('purge-accounts').catch(() => {})
+            saved(error, u.name + '’s account is deleted', after)
+          },
+        }),
     }
     run[a]()
   }
 
-  // A privacy switch on a user's profile: face_grouping, allow_downloads or show_in_explore.
+  // A privacy switch on a user's profile: allow_downloads or show_in_explore.
   const userSetting = async (u, patch, msg, after) => saved((await updateProfile(u.id, patch)).error, msg, after)
 
   // Weddings.
   const weddingAction = (a, w, after) => {
     const run = {
-      // Not in the backend: featuring, reminders, photo downloads and locking.
-      feature: () => toast('Showing weddings on the home feed is not connected yet'),
-      remind: () => toast('Reminding guests is not connected yet'),
-      zip: () => toast('Downloading all photos is not connected yet'),
-      lock: () => toast('Locking weddings is not connected yet'),
+      remind: () =>
+        ask({
+          title: 'Remind ' + w.name + '’s guests?', body: 'Guests who joined but have not replied get the invite again, in the app and as a push.', label: 'Send reminder',
+          then: async () => {
+            const { data, error } = await remindGuests(w.id)
+            if (error) return toast('Could not send: ' + error.message)
+            toast(data ? 'Reminder sent to ' + data + (data === 1 ? ' guest' : ' guests') : 'Every guest has already replied')
+          },
+        }),
+      zip: async () => {
+        toast('Preparing ' + w.name + '’s photos…')
+        const { data, error } = await downloadAlbum(w)
+        if (error) return toast('Could not download: ' + error.message)
+        if (!data.saved && !data.failed) return toast(w.name + ' has no photos yet')
+        toast('Downloaded ' + data.saved + (data.saved === 1 ? ' file' : ' files') + (data.failed ? '. ' + data.failed + ' could not be fetched.' : ''))
+      },
+      // While locked nobody joins and nothing new is posted; what is there stays.
+      lock: () =>
+        ask({
+          title: 'Lock ' + w.name + '?', body: 'Nobody new can join, and no new photos, stories or chat messages go in. Everything already there stays.', label: 'Lock wedding',
+          then: async () => saved((await setWeddingLocked(w.id, true)).error, w.name + ' is locked', after),
+        }),
+      unlock: async () => saved((await setWeddingLocked(w.id, false)).error, w.name + ' is unlocked', after),
       del: () =>
         ask({
           title: 'Delete ' + w.name + '?', body: 'Every photo, message and guest list is deleted. Guests lose their memories.', type: w.code, label: 'Delete wedding',

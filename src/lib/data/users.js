@@ -1,4 +1,5 @@
 import { supabase } from '../supabase'
+import { downloadCsv } from './csv'
 import { countRows, daysAgo, fetchAll, firstError, fmtCount, fmtDate, fmtStamp, isoDay } from './core'
 import { loadUserWeddings, weddingStatus } from './weddings'
 
@@ -13,8 +14,9 @@ export const methodLabel = (p) => (p ? METHOD[p] || p[0].toUpperCase() + p.slice
 /** Couple = hosts a wedding, Business = a vendor account, everyone else is a Guest. */
 export const userType = (p, hosts) => (p.account_type === 'vendor' ? 'Business' : hosts.has(p.id) ? 'Couple' : 'Guest')
 
-/** A pending account deletion shows first, then verified, then active. Suspensions are not in the backend. */
-export const userStatus = (p, deleting) => (deleting ? ['Deleting', 'maroon'] : p.verified ? ['Verified', 'gold'] : ['Active', 'green'])
+/** A suspension shows first, then a pending account deletion, then verified, then active. */
+export const userStatus = (p, deleting, suspended) =>
+  suspended ? ['Suspended', 'grey'] : deleting ? ['Deleting', 'maroon'] : p.verified ? ['Verified', 'gold'] : ['Active', 'green']
 
 /** Everyone who hosts a wedding: the creator (events.host_id) and co-hosts (guest role host). */
 export async function hostIds() {
@@ -27,7 +29,7 @@ export async function hostIds() {
   return { data: new Set([...a.data.map((r) => r.host_id), ...b.data.map((r) => r.user_id)]), error: null }
 }
 
-export function toUserRow(p, { hosts, deleting, followers = 0, auth } = {}) {
+export function toUserRow(p, { hosts, deleting, suspended, followers = 0, auth } = {}) {
   return {
     id: p.id,
     name: p.full_name || p.username || '—',
@@ -40,7 +42,7 @@ export function toUserRow(p, { hosts, deleting, followers = 0, auth } = {}) {
     joined: fmtDate(p.created_at),
     followers: fmtCount(followers),
     followersN: followers,
-    st: userStatus(p, deleting),
+    st: userStatus(p, deleting, suspended),
     age: daysAgo(p.created_at),
     verified: !!p.verified,
     created_at: p.created_at,
@@ -60,13 +62,18 @@ export async function loadUsers() {
   ])
   const error = firstError(profiles, followers, hosts, deletions, auth)
   if (error) return { data: null, error }
+  // Before the moderation migration there is no suspension list; everyone counts as not suspended.
+  const sus = await supabase.rpc('admin_suspended_ids')
+  const suspended = new Set(sus.error ? [] : (sus.data || []).map((r) => (typeof r === 'string' ? r : r.admin_suspended_ids)))
   const fol = new Map(followers.data.map((r) => [r.id, Number(r.followers_count) || 0]))
   const del = new Set(deletions.data.map((r) => r.user_id))
   const au = new Map(auth.data.map((r) => [r.id, r]))
-  const rows = profiles.data.map((p) => toUserRow(p, { hosts: hosts.data, deleting: del.has(p.id), followers: fol.get(p.id) || 0, auth: au.get(p.id) }))
+  const rows = profiles.data.map((p) =>
+    toUserRow(p, { hosts: hosts.data, deleting: del.has(p.id), suspended: suspended.has(p.id), followers: fol.get(p.id) || 0, auth: au.get(p.id) }),
+  )
   const today = isoDay(new Date())
   const joinedToday = profiles.data.filter((p) => isoDay(new Date(p.created_at)) === today).length
-  return { data: { rows, joinedToday }, error: null }
+  return { data: { rows, joinedToday, suspended: rows.filter((r) => suspended.has(r.id)).length }, error: null }
 }
 
 const ROLE = (m) => (m.role === 'host' ? 'Couple' : m.label ? 'Guest, ' + m.label.toLowerCase() : 'Guest')
@@ -134,5 +141,18 @@ export async function updateProfile(id, patch) {
   const { data, error } = await supabase.from('profiles').update(patch).eq('id', id).select('id')
   if (error) return { error }
   if (!data || !data.length) return { error: { message: 'This account could not be changed' } }
+  return { error: null }
+}
+
+/** Downloads the chosen users as a CSV file, with their email and mobile from auth. */
+export async function exportUsers(rows) {
+  const { data, error } = await fetchAll(() => supabase.rpc('admin_user_auth').select('id, email, phone'))
+  if (error) return { error }
+  const au = new Map(data.map((r) => [r.id, r]))
+  const head = ['Name', 'Username', 'Email', 'Mobile', 'Type', 'City', 'Signed up with', 'Joined', 'Followers', 'Status']
+  downloadCsv('users', head, rows.map((r) => {
+    const a = au.get(r.id) || {}
+    return [r.name, r.username, a.email, a.phone, r.type, r.city === '—' ? '' : r.city, r.method, r.joined, r.followersN, r.st[0]]
+  }))
   return { error: null }
 }

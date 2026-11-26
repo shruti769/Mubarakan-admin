@@ -1,12 +1,14 @@
 import { supabase } from '../supabase'
+import { downloadCsv, saveFile } from './csv'
 import { daysAgo, fetchAll, firstError, fmtCount, fmtDate, fmtRange, fmtWhen, isoDay } from './core'
 
 // Weddings (public.events) for the Weddings list, the wedding page, the dashboard and search.
 
-export const EVENT_COLS = 'id, title, invite_code, host_id, starts_on, ends_on, venue, city, privacy, allow_downloads, cover_url, published_at, created_at'
+export const EVENT_COLS = 'id, title, invite_code, host_id, starts_on, ends_on, venue, city, privacy, allow_downloads, cover_url, published_at, created_at, locked_at'
 
-/** Draft until published; then Upcoming, Live (today within its dates) or Ended. */
+/** Locked by an admin; otherwise Draft until published, then Upcoming, Live (today within its dates) or Ended. */
 export function weddingStatus(e, today = isoDay(new Date())) {
+  if (e.locked_at) return ['Locked', 'grey']
   if (!e.published_at) return ['Draft', 'grey']
   if (!e.starts_on) return ['Upcoming', 'gold']
   const end = e.ends_on || e.starts_on
@@ -92,6 +94,7 @@ export function toWeddingRow(e, extra = {}) {
     city: e.city || '—',
     priv: PRIVACY[e.privacy] || '—',
     st: weddingStatus(e),
+    locked: !!e.locked_at,
     invited,
     joined: extra.joined || 0,
     rate: invited ? Math.round(((extra.withApp || 0) / invited) * 100) : null,
@@ -241,4 +244,54 @@ export async function deleteWedding(id) {
   if (error) return { error }
   if (!data || !data.length) return { error: { message: 'This wedding could not be deleted' } }
   return { error: null }
+}
+
+/** Locks or unlocks a wedding: while locked nobody joins and nothing new is posted in it. */
+export const setWeddingLocked = (id, on) => updateWedding(id, { locked_at: on ? new Date().toISOString() : null })
+
+/** Sends guests who have not replied the invite again. Resolves to how many were reminded. */
+export const remindGuests = (id) => supabase.rpc('admin_remind_guests', { p_event: id })
+
+/** Every photo and video in a wedding's album, oldest first. */
+export async function albumFiles(id) {
+  const r = await fetchAll(() =>
+    supabase.from('posts').select('created_at, post_media(url, kind, sort)').eq('event_id', id).eq('status', 'approved').order('created_at'),
+  )
+  if (r.error) return { data: null, error: r.error }
+  const files = r.data.flatMap((p) => [...(p.post_media || [])].sort((a, b) => a.sort - b.sort).map((m) => m.url)).filter(Boolean)
+  return { data: files, error: null }
+}
+
+/** Downloads the chosen weddings as a CSV file. */
+export function exportWeddings(rows) {
+  const head = ['Wedding', 'Code', 'Couple', 'Dates', 'Venue', 'Who can see it', 'Guests invited', 'Guests joined', 'Photos', 'Status', 'Created']
+  downloadCsv('weddings', head, rows.map((r) => [r.name, r.code, r.hosts, r.dates, r.venue, r.priv, r.invited, r.joined, r.photosN, r.st[0], r.created]))
+}
+
+/**
+ * Downloads a wedding's album as one zip file, numbered in upload order. Files that fail to
+ * download are skipped and counted. `onProgress(done, total)` reports as it goes.
+ */
+export async function downloadAlbum(w, onProgress = () => {}) {
+  const list = await albumFiles(w.id)
+  if (list.error) return { data: null, error: list.error }
+  if (!list.data.length) return { data: { saved: 0, failed: 0 }, error: null }
+  const { default: JSZip } = await import('jszip')
+  const zip = new JSZip()
+  let saved = 0
+  let failed = 0
+  for (const url of list.data) {
+    try {
+      const r = await fetch(url)
+      if (!r.ok) throw new Error(String(r.status))
+      const ext = (url.split('?')[0].split('.').pop() || 'jpg').toLowerCase().slice(0, 4)
+      zip.file(String(++saved).padStart(4, '0') + '.' + ext, await r.blob())
+    } catch {
+      failed++
+    }
+    onProgress(saved + failed, list.data.length)
+  }
+  const name = (w.name || 'wedding').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'wedding'
+  saveFile(await zip.generateAsync({ type: 'blob' }), name + '-photos.zip')
+  return { data: { saved, failed }, error: null }
 }

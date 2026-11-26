@@ -37,3 +37,46 @@ export async function loadPrivacyRequests() {
 
 /** pending → ready (the export is prepared) → sent (the link was emailed). */
 export const advanceDataRequest = (r) => supabase.from('data_requests').update({ status: r.next }).eq('id', r.id)
+
+/** What people sent from Settings › Rate Mubarakan in the app (app_feedback), newest first. */
+export async function loadFeedback() {
+  const r = await fetchAll(() =>
+    supabase.from('app_feedback').select('id, rating, body, platform, created_at, profiles(full_name, username)').order('created_at', { ascending: false }),
+  )
+  if (r.error) return { error: r.error }
+  const app = { ios: 'iPhone', android: 'Android' }
+  return {
+    data: r.data.map((f) => ({
+      id: f.id, name: nameOf(f.profiles), rating: f.rating,
+      what: (f.body || 'No comment') + ' . ' + (app[f.platform] || f.platform || 'App') + ' . ' + fmtDate(f.created_at),
+    })),
+  }
+}
+
+/** The functions couples added to their weddings (event_functions), most used first. */
+export async function loadEventFunctions() {
+  const r = await fetchAll(() => supabase.from('event_functions').select('name, event_id'))
+  if (r.error) return { error: r.error }
+  const by = {}
+  for (const f of r.data) {
+    const k = (f.name || '').trim()
+    if (!k) continue
+    by[k] = by[k] || new Set()
+    by[k].add(f.event_id)
+  }
+  return { data: Object.entries(by).map(([name, ids]) => ({ name, weddings: ids.size })).sort((a, b) => b.weddings - a.weddings) }
+}
+
+const SIZE = (b) => (b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB' : b >= 1048576 ? Math.round(b / 1048576) + ' MB' : Math.round(b / 1024) + ' KB')
+const BUCKET = { media: 'Photos and videos', avatars: 'Profile pictures', covers: 'Wedding covers', 'vendor-docs': 'Business documents' }
+
+/** How much each storage bucket holds (rpc admin_storage_usage). */
+export async function loadStorage() {
+  const { data, error } = await supabase.rpc('admin_storage_usage')
+  if (error) return { error }
+  return {
+    data: (data || []).map((b) => ({
+      id: b.bucket, name: BUCKET[b.bucket] || b.bucket, files: Number(b.files), bytes: Number(b.bytes), size: SIZE(Number(b.bytes)),
+    })),
+  }
+}

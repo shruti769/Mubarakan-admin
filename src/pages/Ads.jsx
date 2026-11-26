@@ -5,6 +5,7 @@ import useActions from '../hooks/useActions'
 import useAdmin from '../hooks/useAdmin'
 import useNavigation from '../hooks/useNavigation'
 import { loadAds, setAdsActive } from '../lib/data/business'
+import { downloadCsv } from '../lib/data/csv'
 import useLoad from '../lib/useLoad'
 
 export default function Ads() {
@@ -44,7 +45,12 @@ export default function Ads() {
         ],
         bulk: [
           { label: 'Pause', run: stopMany('paused') },
-          { label: 'Export', off: 'Export is not connected yet' },
+          {
+            label: 'Export',
+            run: (ids) =>
+              downloadCsv('ads', ['Business', 'Headline', 'Ad type', 'Seen by', 'Enquiries', 'Spent', 'Status'],
+                rows.filter((r) => ids.includes(r.id)).map((r) => [r.biz, r.head, r.type, r.seen, r.enq, r.spend, r.st[0]])),
+          },
           { label: 'End', run: stopMany('ended'), danger: 1 },
         ],
         menu: (r) => r.campaign ? [

@@ -6,13 +6,14 @@ import useActions from '../../hooks/useActions'
 import useDetailTab from '../../hooks/useDetailTab'
 import useNavigation from '../../hooks/useNavigation'
 import { fmtNum, fmtRange } from '../../lib/data/core'
+import { isSuspended } from '../../lib/data/review'
 import { loadUser } from '../../lib/data/users'
 import useLoad from '../../lib/useLoad'
 
 const TABS = ['Profile', 'Weddings', 'Posts', 'Activity']
 
-// The profile columns behind each privacy switch.
-const PRIVACY = { faces: 'face_grouping', dl: 'allow_downloads', ex: 'show_in_explore' }
+// The profile columns behind each privacy switch. Face grouping is not built, so it has no switch.
+const PRIVACY = { dl: 'allow_downloads', ex: 'show_in_explore' }
 
 export default function UserDetail() {
   const { id } = useParams()
@@ -20,6 +21,12 @@ export default function UserDetail() {
   const { userAction, userSetting } = useActions()
   const { data: u, error, reload } = useLoad(() => loadUser(id), [id])
   const [tab, setTab] = useDetailTab('user', id, TABS)
+  const sus = useLoad(() => isSuspended(id), [id])
+  const suspended = !!sus.data
+  const reloadAll = () => {
+    reload()
+    sus.reload()
+  }
 
   if (error) return <div style={{ fontSize: 14, color: '#6F6A78' }}>{'Could not load this user: ' + error}</div>
   if (!u) return null
@@ -30,16 +37,17 @@ export default function UserDetail() {
       img={face(u.img, 160)}
       title={u.name}
       sub={u.type + ' . ' + u.city + ' . joined ' + u.joined}
-      status={u.st}
+      status={suspended ? 'Suspended' : u.st}
       stats={[['Followers', u.followers], ['Posts', fmtNum(u.posts)], ['Weddings', fmtNum(u.weddings.length)], ['Reports against them', fmtNum(u.reports)]]}
       actions={[
         { label: 'Send password reset', run: () => userAction('reset', u, reload) },
-        { label: 'Suspend', run: () => userAction('suspend', u, reload) },
+        suspended
+          ? { label: 'Lift suspension', run: () => userAction('unsuspend', u, reloadAll) }
+          : { label: 'Suspend', run: () => userAction('suspend', u, reloadAll) },
       ]}
       more={[
         { label: u.verified ? 'Remove verification' : 'Verify', run: () => userAction('verify', u, reload) },
         { label: 'Sign out of all devices', run: () => userAction('signout', u, reload) },
-        { label: 'Ban', run: () => userAction('ban', u, reload), danger: 1 },
         { label: 'Delete account', run: () => userAction('del', u, reload), danger: 1 },
       ]}
       tabs={TABS}
@@ -57,7 +65,6 @@ export default function UserDetail() {
             <TogglesBlock
               scope={'u' + u.id}
               items={[
-                ['faces', 'Find yourself in photos', 'Groups photos by their face', u.privacy.face_grouping],
                 ['dl', 'Guests can download their photos', 'Applies to weddings they host', u.privacy.allow_downloads],
                 ['ex', 'Show their posts in Explore', 'Public posts can be discovered', u.privacy.show_in_explore],
               ]}

@@ -1,4 +1,5 @@
 import { supabase } from '../supabase'
+import { downloadCsv } from './csv'
 import { countRows, fetchAll, firstError, isoDay, shortDay, startOfDay } from './core'
 import { hostIds } from './users'
 import { EVENT_COLS, accountPhones, weddingRows, weddingStatus } from './weddings'
@@ -214,3 +215,27 @@ export async function loadDashboard({ range, custom, city }) {
   return { data: { stats: s, chart, funnel: fun, attention: att, cities, weddings, enquiries }, error: null }
 }
 
+
+/** Downloads the dashboard's numbers for the chosen range and city as a CSV file. */
+export async function exportDashboard({ range, custom, city }) {
+  const { data, error } = await loadDashboard({ range, custom, city })
+  if (error) return { error }
+  const p = periodOf(range, custom)
+  const s = data.stats
+  const rows = [
+    ['Total users', s.total, s.totalChange || ''],
+    ['New users', s.fresh, s.freshChange || ''],
+    ['Weddings live today', s.live, s.liveChange || ''],
+    ['Photos and videos posted', s.photos, s.photosChange || ''],
+    ['Enquiries sent', s.leads, s.leadsChange || ''],
+    [],
+    ['Range', isoDay(p.from) + ' to ' + isoDay(addDays(p.to, -1)), city],
+    [],
+    ['Sign ups', 'Guests', 'Couples', 'Businesses'],
+    ...data.chart.series.Guests.map((g, i) => [
+      p.days <= 1 ? (i % 12 || 12) + (i < 12 ? 'am' : 'pm') : isoDay(addDays(p.from, i)), g, data.chart.series.Couples[i], data.chart.series.Businesses[i],
+    ]),
+  ]
+  downloadCsv('dashboard', ['Number', 'Value', 'Change from the period before'], rows)
+  return { error: null }
+}

@@ -4,7 +4,7 @@ import Icon from '../components/common/Icon'
 import { IC } from '../data/icons'
 import { face, img } from '../data/images'
 import useAdmin from '../hooks/useAdmin'
-import { approvePost, loadReview, removeItem } from '../lib/data/review'
+import { keepItem, loadReview, removeItem } from '../lib/data/review'
 import useLoad from '../lib/useLoad'
 
 const reasonOf = (m) =>
@@ -15,6 +15,15 @@ const reasonOf = (m) =>
 
 // `where` is already "Wedding . Function", "Public feed" or "—".
 const whereOf = (w) => w.replace(' . ', ', ')
+
+const REMOVED = {
+  post: 'Removed. The post no longer shows in the app.',
+  comment: 'Removed. The comment is deleted.',
+  story: 'Removed. The story is deleted.',
+  message: 'Removed. The message is deleted.',
+  event_message: 'Removed. The message is deleted from the wedding chat.',
+  profile: 'Suspended. The account can no longer sign in.',
+}
 
 const reasonColor = (m) => (m.reps > 0 ? '#A6192E' : '#8A6A12')
 const EMPTY = []
@@ -36,16 +45,14 @@ export default function ReviewPosts() {
     const items = listOf(queue, st)
     if (!items.length || busy.current) return
     const cur = items.find((m) => m.id === st.rvSel) || items[0]
-    // Reports have no status in the backend, so a reported post cannot be marked as fine.
-    if (kind === 'keep' && !cur.pending) return toast('Keeping a reported post is not connected yet')
     busy.current = true
-    const { error } = kind === 'keep' ? await approvePost(cur) : await removeItem(cur)
+    const { error } = kind === 'keep' ? await keepItem(cur) : await removeItem(cur)
     busy.current = false
     if (error) return toast('Could not save: ' + error.message)
     const i = items.indexOf(cur)
     const next = items[i + 1] || items[i - 1]
     setState((s) => ({ rvDone: { ...s.rvDone, [cur.id]: kind }, rvSel: next ? next.id : null }))
-    toast(kind === 'keep' ? 'Kept. The post is approved and shows in the app.' : cur.target === 'comment' ? 'Removed. The comment is deleted.' : 'Removed. The post no longer shows in the app.')
+    toast(kind === 'keep' ? (cur.pending ? 'Kept. The post is approved and shows in the app.' : 'Kept. The reports are closed.') : REMOVED[cur.target])
     reload()
   }, [queue, getState, setState, toast, reload])
 
@@ -168,7 +175,7 @@ export default function ReviewPosts() {
                   <div style={{ fontSize: 13.5, fontWeight: 500, marginTop: 3, color: reasonColor(cur), lineHeight: 1.45 }}>{reasonOf(cur) + '.'}</div>
                 </div>
                 <div>
-                  <div style={{ fontSize: 12.5, color: '#8A8590' }}>Caption</div>
+                  <div style={{ fontSize: 12.5, color: '#8A8590' }}>{cur.capLabel || 'Caption'}</div>
                   <div style={{ fontSize: 13.5, marginTop: 3, lineHeight: 1.45 }}>{cur.cap}</div>
                 </div>
                 <div>
@@ -180,7 +187,7 @@ export default function ReviewPosts() {
                   Keep it<span style={keyHint('rgba(30,90,74,.4)')}>K</span>
                 </div>
                 <div className="hv-remove" onClick={() => act('remove')} style={{ height: 38, borderRadius: 8, background: '#A6192E', color: '#fff', fontSize: 14, fontWeight: 500, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, cursor: 'pointer' }}>
-                  Remove it<span style={keyHint('rgba(255,255,255,.5)')}>R</span>
+                  {cur.target === 'profile' ? 'Suspend account' : 'Remove it'}<span style={keyHint('rgba(255,255,255,.5)')}>R</span>
                 </div>
                 <div style={{ fontSize: 12, color: '#A8A29A', textAlign: 'center' }}>Use the up and down arrows to move through the list</div>
               </div>
@@ -189,7 +196,7 @@ export default function ReviewPosts() {
         ) : (
           <Card style={{ height: 420, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
             <div style={{ fontSize: 16, fontWeight: 600 }}>All caught up</div>
-            <div style={{ fontSize: 13.5, color: '#8A8590' }}>New posts show up here when someone reports them.</div>
+            <div style={{ fontSize: 13.5, color: '#8A8590' }}>Reports on posts, comments, profiles, stories and messages show up here.</div>
           </Card>
         )}
       </div>

@@ -6,6 +6,7 @@ import useActions from '../hooks/useActions'
 import useAdmin from '../hooks/useAdmin'
 import useNavigation from '../hooks/useNavigation'
 import { loadBusinesses, reviewBusiness, suspendBusinesses } from '../lib/data/business'
+import { downloadCsv } from '../lib/data/csv'
 import useLoad from '../lib/useLoad'
 
 export default function Businesses() {
@@ -51,7 +52,12 @@ export default function Businesses() {
         ],
         bulk: [
           { label: 'Approve', run: approveMany },
-          { label: 'Export', off: 'Export is not connected yet' },
+          {
+            label: 'Export',
+            run: (ids) =>
+              downloadCsv('businesses', ['Business', 'Category', 'City', 'Rating', 'Enquiries', 'Plan', 'Status'],
+                rows.filter((r) => ids.includes(r.id)).map((r) => [r.name, r.cat, r.city, r.rating, r.leads, r.plan, r.st[0]])),
+          },
           { label: 'Suspend', run: suspendMany, danger: 1 },
         ],
         menu: (r) => [

@@ -47,8 +47,7 @@ export default function WeddingDetail() {
         { label: 'Download photos', run: () => weddingAction('zip', w), primary: 1 },
       ]}
       more={[
-        { label: 'Show on home feed', run: () => weddingAction('feature', w) },
-        { label: 'Lock wedding', run: () => weddingAction('lock', w), danger: 1 },
+        w.locked ? { label: 'Unlock wedding', run: () => weddingAction('unlock', w, reload) } : { label: 'Lock wedding', run: () => weddingAction('lock', w, reload), danger: 1 },
         { label: 'Delete wedding', run: () => weddingAction('del', w, back), danger: 1 },
       ]}
       tabs={TABS}
@@ -87,8 +86,6 @@ export default function WeddingDetail() {
               items={[
                 ['priv', 'Only invited guests can see it', 'Turn off to make the photos public', w.privacy !== 'public'],
                 ['dl', 'Guests can download photos', 'Guests can save photos to their phone', w.allowDownloads],
-                ['faces', 'Find yourself in photos', 'Turning this off deletes face data for this wedding', true],
-                ['chat', 'Guest chat', 'Guests can message each other', true],
               ]}
               onChange={onSetting}
             />

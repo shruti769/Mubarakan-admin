@@ -1,9 +1,10 @@
 import DataList from '../components/list/DataList'
 import { face } from '../data/images'
 import useActions from '../hooks/useActions'
+import useAdmin from '../hooks/useAdmin'
 import useNavigation from '../hooks/useNavigation'
 import { fmtNum } from '../lib/data/core'
-import { loadWeddings } from '../lib/data/weddings'
+import { exportWeddings, loadWeddings, setWeddingLocked } from '../lib/data/weddings'
 import useLoad from '../lib/useLoad'
 
 const thisMonth = () => {
@@ -14,8 +15,22 @@ const thisMonth = () => {
 export default function Weddings() {
   const { open } = useNavigation()
   const { weddingAction } = useActions()
+  const { ask, toast } = useAdmin()
   const { data, error, reload } = useLoad(loadWeddings, [])
   const rows = data || []
+
+  const lockMany = (ids) =>
+    ask({
+      title: 'Lock ' + ids.length + (ids.length === 1 ? ' wedding?' : ' weddings?'),
+      body: 'Nobody new can join, and no new photos, stories or chat messages go in. Everything already there stays.',
+      label: 'Lock',
+      then: async () => {
+        let done = 0
+        for (const id of ids) if (!(await setWeddingLocked(id, true)).error) done++
+        toast(done + (done === 1 ? ' wedding is' : ' weddings are') + ' locked' + (done < ids.length ? '. ' + (ids.length - done) + ' could not be.' : ''))
+        reload()
+      },
+    })
 
   const month = thisMonth()
   const invited = rows.reduce((a, r) => a + r.invited, 0)
@@ -44,15 +59,13 @@ export default function Weddings() {
           { key: 'st', label: 'Status', type: 'pill', w: '.8fr', sort: (r) => r.st[0], value: (r) => r.st },
         ],
         bulk: [
-          { label: 'Show on home feed', off: 'Showing weddings on the home feed is not connected yet' },
-          { label: 'Export', off: 'Exporting weddings is not connected yet' },
-          { label: 'Lock', off: 'Locking weddings is not connected yet', danger: 1 },
+          { label: 'Export', run: (ids) => exportWeddings(rows.filter((r) => ids.includes(r.id))) },
+          { label: 'Lock', run: lockMany, danger: 1 },
         ],
         menu: (r) => [
           { label: 'Open wedding', run: () => open('wedding', r.id) },
-          { label: 'Show on home feed', run: () => weddingAction('feature', r) },
           { label: 'Remind guests who have not replied', run: () => weddingAction('remind', r) },
-          { label: 'Lock wedding', run: () => weddingAction('lock', r), danger: 1 },
+          r.locked ? { label: 'Unlock wedding', run: () => weddingAction('unlock', r, reload) } : { label: 'Lock wedding', run: () => weddingAction('lock', r, reload), danger: 1 },
           { label: 'Delete wedding', run: () => weddingAction('del', r, reload), danger: 1 },
         ],
         open: (r) => open('wedding', r.id),

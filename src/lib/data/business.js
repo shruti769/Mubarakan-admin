@@ -65,6 +65,21 @@ function toAd(a, leads) {
   }
 }
 
+/**
+ * Closed or marked as a problem by an admin first; otherwise what the business did with it in
+ * its leads inbox. "Not delivered" means no business on the app owns the ad it came from.
+ */
+function enquiryStatus(x) {
+  if (x.closed_at) return ['Closed', 'grey']
+  if (x.problem) return ['Problem', 'maroon']
+  const vl = x.vendor_leads
+  if (!vl) return ['Not delivered', 'grey']
+  if (vl.declined) return ['Declined', 'grey']
+  if (vl.status === 'converted') return ['Booked', 'green']
+  if (vl.status === 'replied') return ['Replied', 'green']
+  return ['Waiting for reply', 'gold']
+}
+
 function toEnquiry(x, vendorCat) {
   const ad = x.ads
   const prof = x.profiles
@@ -73,8 +88,9 @@ function toEnquiry(x, vendorCat) {
     ad: ad ? AD_FORMAT[ad.format] || ad.format : '—',
     cat: (ad && ad.category) || vendorCat[x.brand] || '—',
     date: fmtDateTime(x.created_at), day: fmtDate(x.created_at), reply: '—', prefers: x.contact_pref || '—',
-    // There is no status, delivery or reply tracking on an enquiry: it was received, nothing more is known.
-    st: ['Received', 'grey'], city: (prof && prof.city) || '—', avatar: (prof && prof.avatar_url) || '',
+    st: enquiryStatus(x), closed: !!x.closed_at, problem: !!x.problem, delivered: !!x.vendor_lead_id,
+    waiting: !x.closed_at && !!x.vendor_leads && x.vendor_leads.status === 'new' && !x.vendor_leads.declined,
+    city: (prof && prof.city) || '—', avatar: (prof && prof.avatar_url) || '',
     answers: x.answers || {}, note: x.note || '', leadKey: x.ad_key, age: daysAgo(x.created_at),
   }
 }
@@ -84,7 +100,8 @@ const vendorCategories = async () => {
   return { data: Object.fromEntries((data || []).map((v) => [v.name, splitCategory(v.category)[0]])), error }
 }
 
-const enquiryQuery = () => supabase.from('leads').select('*, profiles(city, avatar_url), ads(format, category)').order('created_at', { ascending: false })
+const enquiryQuery = () =>
+  supabase.from('leads').select('*, profiles(city, avatar_url), ads(format, category), vendor_leads(status, declined)').order('created_at', { ascending: false })
 
 // Businesses ---------------------------------------------------------------------------------
 
@@ -352,8 +369,22 @@ export async function loadEnquiries() {
   const error = firstError(l, cats)
   if (error) return { error }
   const rows = l.data.map((x) => toEnquiry(x, cats.data))
-  return { data: { rows, week: rows.filter((r) => r.age < 7).length } }
+  return {
+    data: {
+      rows, week: rows.filter((r) => r.age < 7).length, waiting: rows.filter((r) => r.waiting).length,
+      reached: rows.length ? Math.round((rows.filter((r) => r.delivered).length / rows.length) * 100) : null,
+    },
+  }
 }
+
+/** Closes enquiries: nothing more to do on them. */
+export const closeEnquiries = (ids) => supabase.from('leads').update({ closed_at: new Date().toISOString() }).in('id', ids)
+
+/** Marks an enquiry as a problem for the team to look into, or clears the mark. */
+export const setEnquiryProblem = (id, on) => supabase.from('leads').update({ problem: on }).eq('id', id)
+
+/** Delivers an enquiry that never reached a business, or reminds the business to reply. Resolves to 'delivered', 'reminded' or 'no_business'. */
+export const resendEnquiry = (id) => supabase.rpc('admin_resend_enquiry', { p_lead: id })
 
 export async function loadEnquiry(id) {
   const [l, cats] = await Promise.all([enquiryQuery().eq('id', id).maybeSingle(), vendorCategories()])
