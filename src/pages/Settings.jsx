@@ -1,10 +1,11 @@
 import Card from '../components/common/Card'
+import PayToForm from '../components/common/PayToForm'
 import { ROLES } from '../data/constants'
 import useAdmin from '../hooks/useAdmin'
 import { advanceDataRequest, loadEventFunctions, loadFeedback, loadPrivacyRequests, loadStorage } from '../lib/data/settings'
 import useLoad from '../lib/useLoad'
 
-const TABS = [['team', 'Team and roles'], ['events', 'Wedding events'], ['app', 'Photos and storage'], ['privacy', 'Privacy and data'], ['feedback', 'Feedback']]
+const TABS = [['team', 'Team and roles'], ['events', 'Wedding events'], ['app', 'Photos and storage'], ['privacy', 'Privacy and data'], ['pay', 'Payment details'], ['feedback', 'Feedback']]
 
 // A settings row shows a value chip. `run` makes the chip a button.
 const row = (t, s, v, extra) => ({ t, s, v, ...extra })
@@ -100,7 +101,8 @@ export default function Settings() {
         })}
       </Card>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {blocksFor(tab, auth.me, requests, runRequest, feedback, fns, storage).map((b) => (
+        {tab === 'pay' && <PayToForm />}
+        {tab !== 'pay' && blocksFor(tab, auth.me, requests, runRequest, feedback, fns, storage).map((b) => (
           <Card key={b.title} style={{ overflow: 'hidden' }}>
             <div style={{ padding: '13px 18px', borderBottom: '1px solid #EFEAE2' }}>
               <div style={{ fontSize: 14.5, fontWeight: 600 }}>{b.title}</div>

@@ -331,7 +331,8 @@ export async function updateAd(id, { vendor, format, head, support, cta, extra, 
 
 function toPayment(t) {
   return {
-    id: t.id, ref: t.invoice || '—', biz: (t.vendors && t.vendors.name) || '—', vendorId: t.vendor_id, img: (t.vendors && t.vendors.image) || '',
+    // Before it is paid, the reference the app gave the business to quote with its payment.
+    id: t.id, ref: t.invoice || 'MB-' + t.id.replace(/-/g, '').slice(0, 8).toUpperCase(), biz: (t.vendors && t.vendors.name) || '—', vendorId: t.vendor_id, img: (t.vendors && t.vendors.image) || '',
     item: t.title + (t.method ? ' · ' + t.method : ''), method: t.method || '—', amt: (t.amount < 0 ? '− ' : '') + pkr(t.amount), amount: t.amount,
     date: fmtDate(t.created_at), st: TX_ST[t.status] || [t.status, 'grey'], status: t.status, age: daysAgo(t.created_at), when: t.created_at,
   }

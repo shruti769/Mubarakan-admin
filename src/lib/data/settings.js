@@ -80,3 +80,25 @@ export async function loadStorage() {
     })),
   }
 }
+
+// Where businesses send top-up money (app_settings 'pay_to'), shown on the app's top-up screen.
+export const PAY_TO_FIELDS = [
+  ['JazzCash', [['number', 'JazzCash number', '0300 1234567'], ['name', 'Account name', 'Mubarakan Technologies']]],
+  ['Easypaisa', [['number', 'Easypaisa number', '0345 1234567'], ['name', 'Account name', 'Mubarakan Technologies']]],
+  ['Bank transfer', [['bank', 'Bank', 'Meezan Bank'], ['title', 'Account title', 'Mubarakan Technologies'], ['iban', 'IBAN', 'PK36MEZN0000001234567890']]],
+]
+
+export async function loadPayTo() {
+  const { data, error } = await supabase.from('app_settings').select('value, updated_at').eq('key', 'pay_to').maybeSingle()
+  if (error) return { error }
+  const v = (data && data.value) || {}
+  const out = {}
+  for (const [method, fields] of PAY_TO_FIELDS) out[method] = Object.fromEntries(fields.map(([k]) => [k, (v[method] && v[method][k]) || '']))
+  return { data: { value: out, updatedAt: data ? data.updated_at : null } }
+}
+
+export async function savePayTo(value) {
+  const { data: u } = await supabase.auth.getUser()
+  const clean = Object.fromEntries(Object.entries(value).map(([m, f]) => [m, Object.fromEntries(Object.entries(f).map(([k, x]) => [k, String(x).trim()]))]))
+  return supabase.from('app_settings').upsert({ key: 'pay_to', value: clean, updated_at: new Date().toISOString(), updated_by: u.user ? u.user.id : null })
+}
