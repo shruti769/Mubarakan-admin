@@ -44,4 +44,4 @@ export const PAGE_ENT = Object.fromEntries(Object.entries(ENT_PAGE).map(([e, p])
 export const detailPath = (ent, id) => PAGE_PATH[ENT_PAGE[ent]] + '/' + encodeURIComponent(id)
 
 // A blank add a business form.
-export const EMPTY_BUSINESS = { name: '', cat: '', city: '', owner: '', phone: '', email: '', link: '', plan: 'Starter', ver: false }
+export const EMPTY_BUSINESS = { name: '', cat: '', city: '', owner: '', phone: '', email: '', link: '', ver: true }

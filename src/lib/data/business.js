@@ -51,9 +51,9 @@ function toBusiness(v, leads) {
   const since = monthStart()
   return {
     id: v.id, name: v.name, cat, city, img: v.image, rating: Number(v.rating).toFixed(1), weds: fmtCount(v.jobs),
-    plan: '—', resp: '—', leads: fmtCount(mine.length), leadsMonth: fmtCount(mine.filter((l) => l.created_at >= since).length),
+    plan: v.owner_id ? 'On the app' : 'Added by team', resp: '—', leads: fmtCount(mine.length), leadsMonth: fmtCount(mine.filter((l) => l.created_at >= since).length),
     st: BIZ_ST(v), active: v.active, sponsored: v.sponsored, age: daysAgo(v.created_at), vendor: v,
-    app: !!v.owner_id, status: v.status, waiting: !!v.owner_id && v.status === 'review',
+    app: !!v.owner_id, status: v.status, waiting: v.status === 'review',
   }
 }
 
@@ -192,7 +192,11 @@ async function uploadPhoto(file, folder) {
  * Adds a business to the end of the Explore list. The photo is uploaded into the admin's own
  * folder of the public media bucket (the only place storage lets them write).
  */
-export async function createBusiness({ name, cat, city, file }) {
+/**
+ * Adds a business from the admin. Verified ones show in the app at once; the rest wait in review
+ * until approved on the Businesses page. The owner's name and contact details are kept privately.
+ */
+export async function createBusiness({ name, cat, city, file, owner, phone, email, link, verified }) {
   let image = ''
   if (file) {
     const up = await uploadPhoto(file, 'vendors')
@@ -201,7 +205,15 @@ export async function createBusiness({ name, cat, city, file }) {
   }
   const last = await supabase.from('vendors').select('sort').order('sort', { ascending: false }).limit(1)
   if (last.error) return { error: last.error }
-  return supabase.from('vendors').insert({ name: name.trim(), category: cat + ', ' + city, image, sort: ((last.data[0] && last.data[0].sort) || 0) + 1 })
+  const v = await supabase
+    .from('vendors')
+    .insert({ name: name.trim(), category: cat + ', ' + city, city, image, status: verified ? 'approved' : 'review', sort: ((last.data[0] && last.data[0].sort) || 0) + 1 })
+    .select('id')
+    .single()
+  if (v.error) return v
+  return supabase.from('vendor_private').insert({
+    vendor_id: v.data.id, contact: (owner || '').trim(), phone: (phone || '').trim(), email: (email || '').trim().toLowerCase(), website: (link || '').trim(),
+  })
 }
 
 /** Suspends several businesses and their ads. */

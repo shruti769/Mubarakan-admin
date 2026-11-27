@@ -5,7 +5,7 @@ import NewUsersChart from '../components/dashboard/NewUsersChart'
 import useAdmin from '../hooks/useAdmin'
 import useNavigation from '../hooks/useNavigation'
 import { fmtNum as fmt } from '../lib/data/core'
-import { loadDashboard } from '../lib/data/dashboard'
+import { loadDashboard, loadRevenue } from '../lib/data/dashboard'
 import useLoad from '../lib/useLoad'
 
 const VS = { Today: 'vs yesterday', 'Last 7 days': 'vs last week', 'Last 30 days': 'vs last month', 'This month': 'vs last month', Custom: 'vs previous period' }
@@ -14,10 +14,9 @@ const VS = { Today: 'vs yesterday', 'Last 7 days': 'vs last week', 'Last 30 days
 const shortDate = (d) => d.slice(5).split('-').reverse().join('/')
 const periodText = (range, custom) => (range === 'Custom' ? shortDate(custom.from) + ' to ' + shortDate(custom.to) : range.toLowerCase())
 
-// Revenue is not in the backend: the ad types stay as labels, with no amounts.
-const REVENUE = [['Single photo', '#A6192E'], ['Before and after', '#C9A227'], ['Product cards', '#6E1218'], ['Open dates calendar', '#1E5A4A'], ['Other ad types', '#D8CFBF']]
+const COLORS = ['#A6192E', '#C9A227', '#1E5A4A', '#6E1218', '#D8CFBF']
 
-function StatCards({ s }) {
+function StatCards({ s, rev }) {
   const { state } = useAdmin()
   const { go } = useNavigation()
   const period = periodText(state.range, state.custom)
@@ -29,7 +28,7 @@ function StatCards({ s }) {
     ['Live weddings', s ? fmt(s.live) : '—', s && s.liveChange, 'weddings'],
     [today ? 'Photos today' : 'Photos, ' + period, s ? fmt(s.photos) : '—', s && s.photosChange, 'weddings'],
     ['Enquiries, ' + period, s ? fmt(s.leads) : '—', s && s.leadsChange, 'enquiries'],
-    ['Revenue, ' + new Date().toLocaleString('en-US', { month: 'long' }), '—', null, 'payments'],
+    ['Money in, ' + new Date().toLocaleString('en-US', { month: 'long' }), rev ? 'PKR ' + fmt(rev.total) : '—', null, 'payments'],
   ]
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px,1fr))', gap: 12 }}>
@@ -81,30 +80,42 @@ function NeedsAttention({ a }) {
   )
 }      
 
-function RevenueDonut() {
+/** Money in this month, as a ring split by payment method. */
+function RevenueDonut({ rev }) {
+  const total = rev ? rev.total : 0
+  const parts = rev ? rev.byMethod : []
+  let at = 0
   return (
     <Card style={{ padding: '16px 18px' }}>
-      <div style={{ fontSize: 15, fontWeight: 600 }}>Revenue by ad type</div> 
-      <div style={{ fontSize: 12.5, color: '#8A8590' }}>This month, in PKR</div>
+      <div style={{ fontSize: 15, fontWeight: 600 }}>Money in this month</div>
+      <div style={{ fontSize: 12.5, color: '#8A8590' }}>Paid wallet top-ups, in PKR, by how businesses paid</div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 18, marginTop: 12 }}>
         <div style={{ position: 'relative', width: 150, height: 150, flexShrink: 0 }}>
           <svg width="150" height="150" viewBox="0 0 42 42" style={{ transform: 'rotate(-90deg)' }}>
             <circle cx="21" cy="21" r="15.9" fill="none" stroke="#F4F0E9" strokeWidth="6" />
+            {total > 0 &&
+              parts.map(([m, v], i) => {
+                const len = (v / total) * 100
+                const seg = <circle key={m} cx="21" cy="21" r="15.9" fill="none" stroke={COLORS[i % COLORS.length]} strokeWidth="6" strokeDasharray={len + ' ' + (100 - len)} strokeDashoffset={-at} pathLength="100" />
+                at += len
+                return seg
+              })}
           </svg>
           <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center' }}>
             <div style={{ fontSize: 11, color: '#8A8590', letterSpacing: 0.3 }}>PKR</div>
-            <div style={{ fontSize: 20, fontWeight: 600, letterSpacing: -0.3, lineHeight: 1 }}>—</div>
+            <div style={{ fontSize: 20, fontWeight: 600, letterSpacing: -0.3, lineHeight: 1 }}>{rev ? fmt(total) : '—'}</div>
             <div style={{ fontSize: 11.5, color: '#8A8590' }}>total</div>
           </div>
         </div>
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 7 }}>
-          {REVENUE.map(([t, c]) => (
-            <div key={t} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
-              <span style={{ width: 9, height: 9, borderRadius: 2, background: c, flexShrink: 0 }} />
-              <span style={{ flex: 1, color: '#3d3a4a' }}>{t}</span>
-              <span style={{ fontWeight: 600 }}>—</span>
+          {parts.map(([m, v], i) => (
+            <div key={m} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
+              <span style={{ width: 9, height: 9, borderRadius: 2, background: COLORS[i % COLORS.length], flexShrink: 0 }} />
+              <span style={{ flex: 1, color: '#3d3a4a' }}>{m}</span>
+              <span style={{ fontWeight: 600 }}>{fmt(v)}</span>
             </div>
           ))}
+          {rev && !parts.length && <div style={{ fontSize: 12.5, color: '#8A8590' }}>Nothing paid in yet this month.</div>}
         </div>
       </div>
     </Card>
@@ -152,11 +163,13 @@ export default function Dashboard() {
   const { go, open } = useNavigation()
   const { range, custom, city } = state
   const { data } = useLoad(() => loadDashboard({ range, custom, city }), [range, custom.from, custom.to, city])
+  // Always this calendar month, whatever range the filters show.
+  const rev = useLoad(loadRevenue, [])
   const d = data || {}
 
   return (
     <>
-      <StatCards s={d.stats} />
+      <StatCards s={d.stats} rev={rev.data} />
 
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.65fr) minmax(0,1fr)', gap: 12, marginTop: 12 }}>
         <NewUsersChart chart={d.chart} />
@@ -165,7 +178,7 @@ export default function Dashboard() {
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))', gap: 12, marginTop: 12 }}>
         <NeedsAttention a={d.attention} />
-        <RevenueDonut />
+        <RevenueDonut rev={rev.data} />
         <TopCities cities={d.cities} />
       </div>
 

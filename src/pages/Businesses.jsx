@@ -47,7 +47,7 @@ export default function Businesses() {
           { key: 'city', label: 'City', type: 'text', w: '.9fr', sort: (r) => r.city, value: (r) => r.city },
           { key: 'rating', label: 'Rating', type: 'num', w: '.6fr', sort: (r) => num(r.rating), value: (r) => r.rating },
           { key: 'leads', label: 'Enquiries', type: 'num', w: '.8fr', sort: (r) => num(r.leads), value: (r) => r.leads },
-          { key: 'plan', label: 'Plan', type: 'text', w: '.8fr', sort: (r) => r.plan, value: (r) => r.plan },
+          { key: 'plan', label: 'Account', type: 'text', w: '.8fr', sort: (r) => r.plan, value: (r) => r.plan },
           { key: 'st', label: 'Status', type: 'pill', w: '1.1fr', sort: (r) => r.st[0], value: (r) => r.st },
         ],
         bulk: [
@@ -55,7 +55,7 @@ export default function Businesses() {
           {
             label: 'Export',
             run: (ids) =>
-              downloadCsv('businesses', ['Business', 'Category', 'City', 'Rating', 'Enquiries', 'Plan', 'Status'],
+              downloadCsv('businesses', ['Business', 'Category', 'City', 'Rating', 'Enquiries', 'Account', 'Status'],
                 rows.filter((r) => ids.includes(r.id)).map((r) => [r.name, r.cat, r.city, r.rating, r.leads, r.plan, r.st[0]])),
           },
           { label: 'Suspend', run: suspendMany, danger: 1 },

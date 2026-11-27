@@ -187,6 +187,12 @@ const closeReports = async (m, resolution) => {
  * suspended, so it can no longer sign in.
  */
 export async function removeItem(m) {
+  const r = await removeOnly(m)
+  if (!r.error) await logAction(m, 'removed')
+  return r
+}
+
+async function removeOnly(m) {
   if (m.target === 'post') {
     const r = await supabase.from('posts').update({ status: 'rejected' }).eq('id', m.targetId)
     return r.error ? r : closeReports(m, 'removed')
@@ -203,9 +209,31 @@ export async function removeItem(m) {
 export async function keepItem(m) {
   if (m.pending) {
     const r = await supabase.from('posts').update({ status: 'approved' }).eq('id', m.targetId)
-    if (r.error || !m.reps) return r
+    if (r.error) return r
+    if (!m.reps) return logAction(m, 'kept')
   }
-  return closeReports(m, 'kept')
+  const r = await closeReports(m, 'kept')
+  if (!r.error) await logAction(m, 'kept')
+  return r
+}
+
+/** Records a decision for the day's totals. A failed write does not undo the decision. */
+const logAction = async (m, action) => {
+  await supabase.from('moderation_log').insert({ target: m.target, target_id: String(m.targetId), action })
+  return { error: null }
+}
+
+/** How many items were reviewed and removed since midnight, by anyone on the team. */
+export async function loadReviewToday() {
+  const since = new Date()
+  since.setHours(0, 0, 0, 0)
+  const [all, removed] = await Promise.all([
+    supabase.from('moderation_log').select('id', { count: 'exact', head: true }).gte('created_at', since.toISOString()),
+    supabase.from('moderation_log').select('id', { count: 'exact', head: true }).gte('created_at', since.toISOString()).eq('action', 'removed'),
+  ])
+  const error = all.error || removed.error
+  if (error) return { error }
+  return { data: { reviewed: all.count || 0, removed: removed.count || 0 } }
 }
 
 /** Suspend an account, or lift the suspension. */

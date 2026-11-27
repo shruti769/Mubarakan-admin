@@ -78,7 +78,7 @@ function Business({ b, ads, enquiries, app, after }) {
           <BlockCard title="Details">
             <KvBlock
               pairs={[
-                ['Type of work', b.cat], ['City', b.city], ['Plan', app && app.featured ? 'Featured (' + app.featured + ')' : b.plan],
+                ['Type of work', b.cat], ['City', b.city], ['Account', b.plan + (app && app.featured ? ' . featured (' + app.featured + ')' : '')],
                 ['Rating', b.rating + ' out of 5'], ['Weddings done', b.weds], ['Usually replies in', b.resp],
                 ...(app ? [['Contact person', app.contact], ['Business phone', app.phone, 1], ['Email', app.email], ['Areas served', app.areas]] : []),
               ]}

@@ -7,14 +7,14 @@ import Dialog from './Dialog'
 
 const CATS = ['Decor and flowers', 'Wedding venue', 'Photo and film', 'Bridal wear', 'Makeup', 'Jewellery', 'Catering', 'Wedding cards', 'Mehndi artist', 'Dhol']
 const CITIES = ['Lahore', 'Karachi', 'Islamabad', 'Delhi', 'Amritsar', 'London', 'Birmingham', 'Leicester', 'Southall']
-const PLANS = [['Starter', 'PKR 18,000 a month'], ['Growth', 'PKR 72,000 a month'], ['Premium', 'PKR 180,000 a month']]
 
 const label = { display: 'flex', flexDirection: 'column', gap: 5 }
 const caption = { fontSize: 13, fontWeight: 500 }
 const field = (bad) => ({ height: 36, border: '1px solid ' + (bad ? '#A6192E' : '#E4E0DA'), borderRadius: 8, padding: '0 10px', fontSize: 13.5, outline: 'none', background: '#fff' })
 
-// Adds a business (vendors row) with its name, type of work, city and photo. The owner, contact
-// details, plan and verification are not in the backend yet, so those fields are not saved.
+// Adds a business: its name, type of work, city and photo show in the app; the owner's name,
+// mobile, email and link are kept privately (vendor_private). Verified ones show at once.
+// Businesses pay per ad from their wallet, so there is no plan to choose.
 export default function AddBusinessModal() {
   const { state } = useAdmin()
   // Mounted only while open, so every new form starts without the last photo.
@@ -49,11 +49,11 @@ function Form({ bz }) {
     if (busy) return
     if (!ok) return setState((s) => ({ bzForm: { ...s.bzForm, tried: true } }))
     setBusy(true)
-    const { error } = await createBusiness({ name: f.name, cat: f.cat, city: f.city, file })
+    const { error } = await createBusiness({ name: f.name, cat: f.cat, city: f.city, file, owner: f.owner, phone: f.phone, email: f.email, link: f.link, verified: f.ver })
     setBusy(false)
     if (error) return toast('Could not save: ' + error.message)
     close()
-    toast(f.name.trim() + ' added')
+    toast(f.name.trim() + (f.ver ? ' added and showing in the app' : ' added. Approve it on the Businesses page to show it in the app.'))
     if (bz.after) bz.after()
   }
 
@@ -121,24 +121,11 @@ function Form({ bz }) {
         </label>
       </div>
 
-      <div style={{ ...caption, marginTop: 16 }}>Plan</div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8, marginTop: 6 }}>
-        {PLANS.map(([t, p]) => {
-          const on = f.plan === t
-          return (
-            <div key={t} onClick={() => set('plan', t)} style={{ border: '1px solid ' + (on ? '#A6192E' : '#E4E0DA'), background: on ? '#FFF8F8' : '#fff', borderRadius: 10, padding: '10px 12px', cursor: 'pointer' }}>
-              <div style={{ fontSize: 13.5, fontWeight: 600 }}>{t}</div>
-              <div style={{ fontSize: 12, color: '#8A8590', marginTop: 2 }}>{p}</div>
-            </div>
-          )
-        })}
-      </div>
-
-      <div onClick={() => set('ver', !f.ver)} style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 14, cursor: 'pointer' }}>
+      <div onClick={() => set('ver', !f.ver)} style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 16, cursor: 'pointer' }}>
         <span style={{ width: 18, height: 18, borderRadius: 5, border: '1.5px solid ' + (f.ver ? '#A6192E' : '#D8D2C6'), background: f.ver ? '#A6192E' : '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.4"><path d="M20 6L9 17l-5-5" /></svg>
         </span>
-        <span style={{ fontSize: 13.5 }}>Mark as verified, I have checked their documents</span>
+        <span style={{ fontSize: 13.5 }}>Verified: I have checked their details, show them in the app now</span>
       </div>
 
       {bz.tried && !ok && <div style={{ fontSize: 12.5, color: '#A6192E', marginTop: 12 }}>Please fill in the fields marked in red.</div>}

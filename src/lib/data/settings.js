@@ -102,3 +102,12 @@ export async function savePayTo(value) {
   const clean = Object.fromEntries(Object.entries(value).map(([m, f]) => [m, Object.fromEntries(Object.entries(f).map(([k, x]) => [k, String(x).trim()]))]))
   return supabase.from('app_settings').upsert({ key: 'pay_to', value: clean, updated_at: new Date().toISOString(), updated_by: u.user ? u.user.id : null })
 }
+
+// The admin team (private.admins), through admin-only functions. Only an Owner can change it.
+export async function loadTeam() {
+  const { data, error } = await supabase.rpc('admin_team')
+  if (error) return { error }
+  return { data: data || [] }
+}
+export const setMember = (email, role, name) => supabase.rpc('admin_set_member', { p_email: email, p_role: role, p_name: name })
+export const removeMember = (userId) => supabase.rpc('admin_remove_member', { p_user: userId })

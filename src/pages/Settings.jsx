@@ -1,5 +1,6 @@
 import Card from '../components/common/Card'
 import PayToForm from '../components/common/PayToForm'
+import TeamCard from '../components/common/TeamCard'
 import { ROLES } from '../data/constants'
 import useAdmin from '../hooks/useAdmin'
 import { advanceDataRequest, loadEventFunctions, loadFeedback, loadPrivacyRequests, loadStorage } from '../lib/data/settings'
@@ -10,13 +11,11 @@ const TABS = [['team', 'Team and roles'], ['events', 'Wedding events'], ['app', 
 // A settings row shows a value chip. `run` makes the chip a button.
 const row = (t, s, v, extra) => ({ t, s, v, ...extra })
 
-// Not in the backend: the list of admins (only the signed in admin is known) and policy versions.
+// Not in the backend: policy versions.
 function blocksFor(tab, me, requests, runRequest, feedback, fns, storage) {
   if (tab === 'team') {
-    return [
-      { title: 'Team', sub: 'People who can use this admin', rows: me ? [row(me.name, me.role + ' . ' + me.email, 'Active now')] : [] },
-      { title: 'Roles', sub: 'What each role can see', rows: Object.keys(ROLES).map((k) => row(k, ROLES[k].desc, ROLES[k].pages.split(' ').length + ' sections')) },
-    ]
+    // The team itself is TeamCard, above these.
+    return [{ title: 'Roles', sub: 'What each role can see', rows: Object.keys(ROLES).map((k) => row(k, ROLES[k].desc, ROLES[k].pages.split(' ').length + ' sections')) }]
   }
   if (tab === 'events') {
     // Couples pick from the app's list or type their own, so this is what they actually chose.
@@ -102,6 +101,7 @@ export default function Settings() {
       </Card>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         {tab === 'pay' && <PayToForm />}
+        {tab === 'team' && <TeamCard />}
         {tab !== 'pay' && blocksFor(tab, auth.me, requests, runRequest, feedback, fns, storage).map((b) => (
           <Card key={b.title} style={{ overflow: 'hidden' }}>
             <div style={{ padding: '13px 18px', borderBottom: '1px solid #EFEAE2' }}>

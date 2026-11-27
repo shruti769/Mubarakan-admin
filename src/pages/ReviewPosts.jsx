@@ -4,7 +4,7 @@ import Icon from '../components/common/Icon'
 import { IC } from '../data/icons'
 import { face, img } from '../data/images'
 import useAdmin from '../hooks/useAdmin'
-import { keepItem, loadReview, removeItem } from '../lib/data/review'
+import { keepItem, loadReview, loadReviewToday, removeItem } from '../lib/data/review'
 import useLoad from '../lib/useLoad'
 
 const reasonOf = (m) =>
@@ -36,6 +36,7 @@ const listOf = (queue, st) => leftOf(queue, st).filter((m) => st.rvTab === 'all'
 export default function ReviewPosts() {
   const { state, setState, getState, toast } = useAdmin()
   const { data, reload } = useLoad(loadReview, [])
+  const today = useLoad(loadReviewToday, [])
   const queue = data || EMPTY
   const busy = useRef(false)
 
@@ -54,7 +55,8 @@ export default function ReviewPosts() {
     setState((s) => ({ rvDone: { ...s.rvDone, [cur.id]: kind }, rvSel: next ? next.id : null }))
     toast(kind === 'keep' ? (cur.pending ? 'Kept. The post is approved and shows in the app.' : 'Kept. The reports are closed.') : REMOVED[cur.target])
     reload()
-  }, [queue, getState, setState, toast, reload])
+    today.reload()
+  }, [queue, getState, setState, toast, reload, today])
 
   const move = useCallback((d) => {
     const st = getState()
@@ -83,12 +85,12 @@ export default function ReviewPosts() {
   const all = leftOf(queue, state)
   const cur = items.find((m) => m.id === state.rvSel) || items[0]
 
-  // Nothing records who reviewed what or when, so the day's totals are not known.
+  // Today's totals come from the moderation log, so they include what the rest of the team did.
   const stats = [
     ['Waiting for review', data ? String(all.length) : '—'],
     ['Reported by people', data ? String(all.filter((m) => m.reps > 0).length) : '—'],
-    ['Reviewed today', '—'],
-    ['Removed today', '—'],
+    ['Reviewed today', today.data ? String(today.data.reviewed) : '—'],
+    ['Removed today', today.data ? String(today.data.removed) : '—'],
   ]
   const tabs = [['all', 'All', all.length], ['rep', 'Reported', all.filter((m) => m.reps > 0).length], ['sys', 'By system', all.filter((m) => m.reps === 0).length]]
   const sensitive = cur && cur.img && cur.ai[1] >= 25 && cur.ai[2] !== 'green' && !state.reveal[cur.id]

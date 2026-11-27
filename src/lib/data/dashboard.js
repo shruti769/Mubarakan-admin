@@ -239,3 +239,21 @@ export async function exportDashboard({ range, custom, city }) {
   downloadCsv('dashboard', ['Number', 'Value', 'Change from the period before'], rows)
   return { error: null }
 }
+
+/**
+ * Money businesses paid into their ad wallets this calendar month (top-ups marked paid), by how
+ * they paid. A top-up is dated when it was requested; paid ones only count.
+ */
+export async function loadRevenue() {
+  const start = new Date()
+  start.setDate(1)
+  start.setHours(0, 0, 0, 0)
+  const r = await fetchAll(() =>
+    supabase.from('vendor_wallet_tx').select('amount, method').eq('status', 'paid').gt('amount', 0).gte('created_at', start.toISOString()),
+  )
+  if (r.error) return { error: r.error }
+  const by = {}
+  for (const t of r.data) by[t.method || 'Other'] = (by[t.method || 'Other'] || 0) + t.amount
+  const total = r.data.reduce((n, t) => n + t.amount, 0)
+  return { data: { total, byMethod: Object.entries(by).sort((a, b) => b[1] - a[1]) } }
+}
